@@ -908,6 +908,33 @@ test("claude: checkAuth reports a non-plan auth status as unverified", opts, asy
   assert.equal(await PROVIDERS.claude.checkAuth(spec.command, 10_000), "signed_in");
 });
 
+test("claude: checkAuth accepts a gateway oauth token with no plan", opts, async (t) => {
+  const { spec } = FAKES.claude.install(
+    t,
+    dirs(t, "claude"),
+    claudeScenario("auth", { authStatus: { loggedIn: true, authMethod: "oauth_token", apiProvider: "firstParty" } }),
+  );
+  assert.equal(await PROVIDERS.claude.checkAuth(spec.command, 10_000), "signed_in");
+});
+
+test("codex: checkAuth reports unverified when a custom model_provider is configured", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "rex-pack-codex-auth-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const script = join(dir, "codex");
+  writeFileSync(script, "#!/bin/sh\necho 'Not logged in.'\nexit 1\n", { mode: 0o755 });
+  const home = join(dir, "codex-home");
+  mkdirSync(home);
+  const saved = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = home;
+  t.after(() => {
+    if (saved === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = saved;
+  });
+  assert.equal(await PROVIDERS.codex.checkAuth(script, 5_000), "signed_out");
+  writeFileSync(join(home, "config.toml"), 'model_provider = "magpie"\n');
+  assert.equal(await PROVIDERS.codex.checkAuth(script, 5_000), "unverified");
+});
+
 test("claude: on-disk settings that make host state writable are refused before spawn", opts, async (t) => {
   const h = harness(t, "claude", claudeScenario("writable-disk", {}));
   const settings = { permissions: { additionalDirectories: [h.dirs.root] } };

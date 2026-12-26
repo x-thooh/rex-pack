@@ -693,6 +693,13 @@ suite("pane driver", { concurrency: 4 }, () => {
     const cases = [
       { name: "clean", env: { HOME: home("clean"), ANTHROPIC_API_KEY: "sk-test" }, code: null },
       { name: "env", env: { HOME: home("env", { env: { ANTHROPIC_API_KEY: "sk" } }) }, code: "auth_settings_env" },
+      {
+        name: "gateway",
+        env: {
+          HOME: home("gateway", { env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:3425", ANTHROPIC_AUTH_TOKEN: "t" } }),
+        },
+        code: null,
+      },
       { name: "helper", env: { HOME: home("helper", { apiKeyHelper: "echo k" }) }, code: "auth_settings_key_helper" },
       { name: "home", env: { HOME: home("home", "dir") }, code: "auth_settings_unreadable" },
     ];

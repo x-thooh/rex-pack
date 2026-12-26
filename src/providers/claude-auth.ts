@@ -55,7 +55,11 @@ export function checkClaudeAuthStatus(stdout: string): Failure | null {
     return signIn("auth_status_invalid", "Claude auth status did not return valid JSON.");
   }
   const { loggedIn, authMethod, apiProvider, subscriptionType } = status;
-  if (loggedIn === true && authMethod === "claude.ai" && apiProvider === "firstParty" && nonempty(subscriptionType)) {
+  const plan = authMethod === "claude.ai" && nonempty(subscriptionType);
+  // A local gateway (magpie, LiteLLM, ...) signs in with an oauth_token and no plan; the token is
+  // proven by the probe itself, so accept it instead of refusing every gateway user.
+  const gateway = authMethod === "oauth_token";
+  if (loggedIn === true && apiProvider === "firstParty" && (plan || gateway)) {
     return null;
   }
   return unverified({
@@ -65,6 +69,9 @@ export function checkClaudeAuthStatus(stdout: string): Failure | null {
     subscriptionType: source(subscriptionType),
   });
 }
+
+// Settings that only point Claude at a gateway: allowed, unlike ANTHROPIC_API_KEY and OAuth tokens.
+const GATEWAY_ENV = /^(ANTHROPIC_(BASE_URL|AUTH_TOKEN|MODEL|SMALL_FAST_MODEL)|ANTHROPIC_DEFAULT_[A-Z0-9_]+_MODEL)$/;
 
 export interface ClaudeSettingsFile {
   path: string;
@@ -90,7 +97,9 @@ export function checkClaudePaneSettings(
       return signIn("auth_settings_key_helper", `Claude settings in ${path} define apiKeyHelper.`);
     }
     const variable = Object.keys(record(value.env)).find(
-      (key) => key.startsWith("ANTHROPIC_") || key.startsWith("CLAUDE_CODE_USE_") || key === "CLAUDE_CODE_OAUTH_TOKEN",
+      (key) =>
+        !GATEWAY_ENV.test(key) &&
+        (key.startsWith("ANTHROPIC_") || key.startsWith("CLAUDE_CODE_USE_") || key === "CLAUDE_CODE_OAUTH_TOKEN"),
     );
     if (variable) return signIn("auth_settings_env", `Claude settings in ${path} define env.${variable}.`);
   }

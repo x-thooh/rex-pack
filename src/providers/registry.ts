@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { PROVIDER_IDS, PROVIDER_LABELS, type ProviderId } from "../protocol/common.ts";
 import type { HostSpec } from "../protocol/host.ts";
@@ -133,6 +133,20 @@ function cliAuth(args: string[], defaultTimeoutMs: number, signedOut: (text: str
   };
 }
 
+// A custom model_provider (a local gateway, Bedrock, ...) authenticates without ChatGPT login, so
+// `codex login status` cannot speak for it: report unverified rather than signed_out.
+function codexCustomProvider(): boolean {
+  const dir = process.env.CODEX_HOME ?? join(homedir(), ".codex");
+  let text: string;
+  try {
+    text = readFileSync(join(dir, "config.toml"), "utf8");
+  } catch {
+    return false;
+  }
+  const provider = /^\s*model_provider\s*=\s*"([^"]+)"/m.exec(text)?.[1];
+  return provider !== undefined && provider !== "openai";
+}
+
 export const PROVIDERS = {
   claude: {
     label: PROVIDER_LABELS.claude,
@@ -163,7 +177,9 @@ export const PROVIDERS = {
     // Codex workspace-write also grants the temporary folders.
     extraForbiddenStateRoots: () => ["/tmp", tmpdir()],
     scrubHostEnv: keepEnv,
-    checkAuth: cliAuth(["login", "status"], 5_000, signedOutWhen(/^Not logged in\.?$/im)),
+    checkAuth: cliAuth(["login", "status"], 5_000, (text) =>
+      /^Not logged in\.?$/im.test(text) && !codexCustomProvider() ? "signed_out" : "unverified",
+    ),
     createSession: createCodexSession,
   },
   agy: {
